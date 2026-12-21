@@ -1,0 +1,55 @@
+%% Infrastructure Engineering Lab — current implementation, not a production design.
+%% Source: app/app.py; app/check-health.sh; roles/nginx/templates/infra-lab.conf.j2;
+%% systemd/infra-lab-app.service.j2; systemd/infra-lab-health.service.j2;
+%% systemd/infra-lab-health.timer; roles/nginx/defaults/main.yml.
+%% Deployment: dashed arrows. HTTP: solid arrows. Systemd execution: thick arrows.
+%% State queries: dotted lines without arrowheads; not HTTP requests.
+flowchart TB
+    controller["Ansible controller<br/>Local Mac"]
+    client["HTTP client<br/>Browser or curl"]
+
+    subgraph vm["Ubuntu Server 24.04 VM"]
+        ssh["VM SSH entry point<br/>Deployment access; sudo for privileged tasks"]
+        managed["Ansible-managed packages, files and units<br/>Application, website, Nginx and monitoring"]
+        nginx["Nginx<br/>HTTP port 80; IPv4 / IPv6<br/>Explicit default server"]
+        web["Static website<br/>/var/www/infra-lab/index.html"]
+        python["Python standard-library HTTPServer<br/>127.0.0.1:8000<br/>GET /health returns healthy JSON"]
+        appunit["infra-lab-app.service<br/>Starts Python; Restart=on-failure"]
+        timer["infra-lab-health.timer<br/>Every minute<br/>OnCalendar=*-*-* *:*:00; AccuracySec=1s"]
+        healthunit["infra-lab-health.service<br/>Type=oneshot"]
+        script["check-health.sh<br/>Reports failures with nonzero exit status"]
+        states["Read-only service-state queries<br/>systemctl is-active --quiet<br/>nginx and infra-lab-app"]
+    end
+
+    controller -. "Deployment: SSH to the VM, not Nginx" .-> ssh
+    ssh -. "Ansible configuration / deployment" .-> managed
+    client -->|"HTTP GET / or /api/health"| nginx
+    nginx -->|"GET /: serves static content"| web
+    nginx -->|"/api/health proxies to /health over loopback HTTP"| python
+    appunit ==>|"ExecStart: /usr/bin/python3 app.py"| python
+    timer ==>|"Triggers health-check service"| healthunit
+    healthunit ==>|"ExecStart"| script
+    script -.- states
+    script -->|"curl http://127.0.0.1/api/health; expects HTTP 200"| nginx
+
+    subgraph legend["Flow legend"]
+        deployment["Dashed arrows: SSH deployment / configuration"]
+        http["Solid arrows: HTTP request or static-content handling"]
+        execution["Thick arrows: systemd execution"]
+        query["Dotted line: service-state queries; no direct backend HTTP check"]
+    end
+
+    classDef deploymentNode fill:#e8f1ff,stroke:#245ca6,color:#102a43;
+    classDef httpNode fill:#e8f7ee,stroke:#237a45,color:#143d25;
+    classDef executionNode fill:#f2ebff,stroke:#7540a0,color:#35204a;
+    class controller,ssh,managed deploymentNode;
+    class client,nginx,web,python httpNode;
+    class appunit,timer,healthunit,script,states executionNode;
+
+%% Scope notes:
+%% Port 80 and the website path reflect current role defaults, not immutable settings.
+%% Python also implements GET / returning application JSON; Nginx / serves the website.
+%% The checker checks service activity and proxied HTTP status, not JSON payload contents.
+%% Separate Ansible readiness checks verify the API JSON. The script does not repair services.
+%% SSH port/firewall provisioning is outside this automation's scope.
+%% Arrows show logical relationships, not a guarantee of exact runtime timing or recovery.
