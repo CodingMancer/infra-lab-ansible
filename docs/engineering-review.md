@@ -1,44 +1,43 @@
-# Infrastructure Lab: Engineering Review and Interview Guide
+# Infrastructure Lab: Engineering Review and Technical FAQs
 
-Use this guide to explain causes, dependencies and trade-offs, rather than memorize
-commands. [README](../README.md) owns setup, deployment and recovery instructions;
+This reference explains the lab’s components, dependencies and engineering trade-offs.
+[README](../README.md) maintains setup, deployment and recovery instructions;
 [the audit](KAN-17-audit.md) records acceptance evidence. The
 [editable architecture](images/architecture-overview.mmd) shows the relationships.
 
-## 1. Quick project explanation
+## 1. Project overview
 
-### 30 seconds
+### Summary
 
-“This is my Ubuntu infrastructure learning lab. Ansible deploys a static website,
+This Ubuntu infrastructure learning lab uses Ansible to deploy a static website,
 a small Python API behind Nginx, and systemd application and monitoring units.
-I practiced configuration validation, service ordering, health checks and debugging.
-The existing VM passed controlled acceptance, including an unchanged run without
-unnecessary restarts. It is a learning project built with assistance and review,
-not a production platform or a claim of completely independent implementation.”
+It demonstrates configuration validation, service ordering, health checks and
+troubleshooting. The existing VM passed controlled acceptance, including an unchanged
+run without unnecessary restarts. The project was developed with assistance and
+review; it is not a production platform or a claim of independent implementation.
 
-### Two minutes
+### Implementation overview
 
-“Ansible runs on my local Mac and connects to an Ubuntu Server 24.04 VM over SSH.
+Ansible runs on a local Mac and connects to an Ubuntu Server 24.04 VM over SSH.
 It installs application dependencies, deploys Python and Bash source, and renders
 systemd units. Nginx serves the website on port 80 and proxies `/api/health` to the
 Python standard-library HTTP server's `/health` endpoint on `127.0.0.1:8000`.
 The backend is not directly bound to the VM's external interfaces.
 
-“Systemd manages the application. A minute-based timer triggers a oneshot health
+Systemd manages the application. A minute-based timer triggers a oneshot health
 service that runs a Bash script. That script checks Nginx and application service
 states, then requests the health endpoint through Nginx. Ansible separately checks
 website content and API JSON. Monitoring startup waits for those readiness checks.
 
-“The Nginx role validates a proposed configuration against the existing enabled
+The Nginx role validates a proposed configuration against the existing enabled
 sites before installing it, and validates the installed configuration before explicit
 service operations. Handlers reload systemd before restarting changed units.
-One real debugging lesson was that systemd displayed a duration where the observer
-expected an integer. Querying numeric D-Bus timestamps corrected the verifier.
+A documented verifier defect involved comparing a formatted duration with an integer;
+querying numeric D-Bus timestamps corrected the comparison.
 
-“The operator-reported final run was `ok=34 changed=3 failed=0`; the changes were
+The operator-reported final run was `ok=34 changed=3 failed=0`; the changes were
 only temporary Nginx validation files. Fresh-VM reproduction and interrupted-run
-recovery remain untested. I would explain those limits rather than claim production
-readiness.”
+recovery remain untested. Existing-VM acceptance does not establish production readiness.
 
 ### Evidence boundary
 
@@ -165,8 +164,8 @@ conditions before concluding the monitored service is broken.
 **Verified Nginx validation:** candidate validation, installed validation and reload
 succeeded during acceptance. The helper preserves other enabled sites, and nginx -t
 can reject duplicate default listeners. An actual duplicate-default incident or
-recovery test is not documented; describe rejection as implemented behavior rather
-than an incident personally reproduced. Privately inspect config before changing
+recovery test is not documented; conflict rejection is an implemented safeguard,
+not a documented failure-path test. Privately inspect config before changing
 routing; do not disable unrelated sites automatically.
 
 **Observed unchanged-run behavior:** temporary validation-workspace changes did not
@@ -177,23 +176,23 @@ to actual operational impact.
 can leave old running state. A repeat run may not notify those handlers again. Use
 the README's reviewed manual recovery procedure; this recovery remains untested.
 
-## 6. Interview practice
+## 6. Engineering Design Decisions & FAQs
 
-Use these as starting points, adapting answers to what you actually understand and did.
+These decisions explain the current implementation and its evidence boundaries.
 
-| Question | Example answer |
+| Question | Technical explanation |
 |---|---|
-| What did you automate? | Packages, application/checker deployment, website/proxy configuration, systemd units and readiness-gated monitoring, with separate verification. |
-| Why Nginx in front of Python? | It serves static content and routes API requests to a loopback backend through one entry point. The backend is a simple standard-library lab server. |
-| Why /api/health versus /health? | The first is the Nginx-facing URL; its proxy replaces /api/ with /, reaching Python /health. |
-| How do you avoid unnecessary restarts? | Changed source/units notify handlers; unchanged resources use started/enabled states. Website content needs no reload. |
-| Does changed=3 disprove idempotency? | Not here: all three were temporary validation-workspace operations, and the operator observed no unnecessary restarts/reload. |
-| How do you know monitoring ran? | Timer active state is insufficient. The optional observer requires a newer trigger and correlated completed successful service, with concurrency limitations. |
-| Why was a healthy system failing verification? | A formatted duration was being used as an integer. Numeric D-Bus timestamps corrected the observer, which was retested successfully. |
-| What happens if deployment stops halfway? | Some files may be installed while handlers were missed. No automatic rollback/recovery is claimed; inspect and explicitly apply affected actions after approval. |
-| What would you improve next? | Demonstrate fresh-host reproduction and recovery; then assess a dedicated service account, HTTPS and dependency pinning according to actual needs. |
-| Did you build it independently? | I developed it as an assisted learning project with review and controlled testing. I distinguish my understanding, operator-supplied evidence and untested behavior. |
-| Is it production-ready? | No. Existing-VM acceptance is documented, but hardening, fresh-host reproduction and failure recovery are incomplete. |
+| What does the lab automate? | Packages, application/checker deployment, website/proxy configuration, systemd units and readiness-gated monitoring, with separate verification. |
+| Why place Nginx in front of Python? | It serves static content and routes API requests to a loopback backend through one entry point. The backend uses Python's standard-library HTTP server. |
+| How do /api/health and /health differ? | The first is the Nginx-facing URL; the proxy replaces /api/ with /, reaching Python /health. |
+| How are unnecessary restarts avoided? | Changed source/units notify handlers; unchanged resources use started/enabled states. Website content needs no reload. |
+| Does changed=3 indicate repeated service changes? | Not in the documented final run: all three changes were temporary validation-workspace operations, with no unnecessary restarts/reload observed by the operator. |
+| How is scheduled monitoring verified? | Timer active state is insufficient. The optional observer requires a newer trigger and correlated completed successful service, with concurrency limitations. |
+| Why did verification reject successful health checks? | A formatted duration was being used as an integer. Numeric D-Bus timestamps corrected the observer, and operator retesting passed. |
+| What happens if deployment stops halfway? | Files may be installed while handlers are missed. No automatic rollback/recovery is claimed; inspect and explicitly apply affected actions after approval. |
+| What improvements remain? | Demonstrate fresh-host reproduction and interrupted recovery; then assess a dedicated service account, HTTPS and dependency pinning according to deployment needs. |
+| What does the acceptance evidence establish? | Operator-reported success on the existing VM, including unchanged-run behavior. It does not establish every failure path, independent authorship, or fresh-host reproducibility. |
+| Is the project production-ready? | No. Existing-VM acceptance is documented, but production hardening, fresh-host reproduction and interrupted-deployment recovery are not established. |
 
 ## 7. Five-minute refresher
 
@@ -201,7 +200,7 @@ Use these as starting points, adapting answers to what you actually understand a
 or loopback Python API. Systemd app service runs Python; minute timer → oneshot
 health service → Bash checker → service activity plus proxied HTTP status.
 
-**Files to revisit:** `site.yml` (order), `deploy-infra-lab.yml` (app/units),
+**Important files:** `site.yml` (order), `deploy-infra-lab.yml` (app/units),
 `roles/nginx/tasks/main.yml` and validator (safe configuration),
 `enable-monitoring.yml` (readiness gate), `app/check-health.sh` (actual checks),
 `verify-lab.yml` (immediate), `verify-monitoring.yml` (scheduled).
@@ -228,7 +227,7 @@ can generate access logs; keep config/journal output private and sanitize before
 | `curl --fail http://127.0.0.1/api/health` | Exercise proxy and backend; inspect JSON separately |
 | `curl --fail http://127.0.0.1:8000/health` | Optional direct-backend diagnosis; NOT a check made by the Bash script |
 
-**Limits to remember:** existing-VM acceptance only; fresh reproduction and interrupted
+**Known limitations:** existing-VM acceptance only; fresh reproduction and interrupted
 recovery untested; HTTP only; no authentication/rate limiting; app owned by existing
 lab user; fixed port/layout assumptions; no automatic rollback or checker-driven
 repair; no backup retention; existing timers continue during updates. Scheduled
