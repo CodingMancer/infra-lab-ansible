@@ -1,0 +1,6 @@
+---
+- name: Deploy website and Nginx configuration
+  hosts: lab
+  become: true
+  roles:
+    - nginx

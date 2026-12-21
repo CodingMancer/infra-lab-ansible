@@ -1,0 +1,7 @@
+[Unit]
+Description=Check Nginx and Python application health
+
+[Service]
+Type=oneshot
+User={{ lab_app_user }}
+ExecStart={{ lab_app_directory }}/check-health.sh

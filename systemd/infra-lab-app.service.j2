@@ -1,0 +1,16 @@
+[Unit]
+Description=Infrastructure Lab Python Application
+After=network.target
+
+[Service]
+Type=simple
+User={{ lab_app_user }}
+Group={{ lab_app_group }}
+WorkingDirectory={{ lab_app_directory }}
+ExecStart=/usr/bin/python3 {{ lab_app_directory }}/app.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

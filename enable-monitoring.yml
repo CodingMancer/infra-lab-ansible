@@ -1,0 +1,51 @@
+---
+- name: Enable monitoring only after readiness checks
+  hosts: lab
+  become: true
+  tasks:
+    - name: Check deployed website and API before starting timer
+      ansible.builtin.import_tasks: tasks-readiness.yml
+
+    - name: Check required managed service definitions
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/{{ item }}"
+      loop:
+        - infra-lab-app.service
+        - infra-lab-health.service
+      register: monitoring_units
+
+    - name: Require application and monitoring service definitions
+      ansible.builtin.assert:
+        that:
+          - monitoring_units.results | map(attribute='stat.isreg', default=false) | min
+        fail_msg: Run deploy-infra-lab.yml before enabling monitoring.
+
+    - name: Install health-check timer after readiness
+      ansible.builtin.copy:
+        src: systemd/infra-lab-health.timer
+        dest: /etc/systemd/system/infra-lab-health.timer
+        owner: root
+        group: root
+        mode: '0644'
+      notify:
+        - Reload monitoring systemd configuration
+        - Restart health-check timer
+
+    - name: Apply timer definition changes before startup
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure monitoring timer is enabled and running
+      ansible.builtin.systemd_service:
+        name: infra-lab-health.timer
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload monitoring systemd configuration
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Restart health-check timer
+      ansible.builtin.systemd_service:
+        name: infra-lab-health.timer
+        state: restarted

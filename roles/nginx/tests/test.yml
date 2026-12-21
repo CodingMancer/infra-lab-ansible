@@ -1,0 +1,4 @@
+---
+# Deployment smoke entry point, not a unit test; requires explicit lab inventory.
+- name: Exercise repository Nginx playbook
+  ansible.builtin.import_playbook: ../../../test-nginx-role.yml

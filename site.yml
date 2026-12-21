@@ -1,0 +1,13 @@
+---
+# Complete deployment: backend first, then web/proxy, then monitoring verification.
+- name: Deploy application and monitoring
+  ansible.builtin.import_playbook: deploy-infra-lab.yml
+
+- name: Deploy website and Nginx
+  ansible.builtin.import_playbook: configure-nginx.yml
+
+- name: Enable monitoring after readiness
+  ansible.builtin.import_playbook: enable-monitoring.yml
+
+- name: Verify deployed lab
+  ansible.builtin.import_playbook: verify-lab.yml

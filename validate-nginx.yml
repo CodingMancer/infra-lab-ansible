@@ -1,0 +1,46 @@
+
+---
+- name: Stage Nginx configuration for validation
+  hosts: lab
+  become: true
+
+  vars_files:
+    - roles/nginx/defaults/main.yml
+
+  tasks:
+    - name: Ensure Nginx validation helper is installed
+      ansible.builtin.copy:
+        src: roles/nginx/files/validate-infra-lab-nginx
+        dest: /usr/local/sbin/validate-infra-lab-nginx
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Create secure temporary validation directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: infra-lab-nginx-
+      register: validation_dir
+
+    - name: Validate Nginx candidate
+      block:
+        - name: Render Nginx template to staging area
+          ansible.builtin.template:
+            src: roles/nginx/templates/infra-lab.conf.j2
+            dest: "{{ validation_dir.path }}/infra-lab.conf"
+            owner: root
+            group: root
+            mode: '0600'
+
+        - name: Validate staged configuration using shared helper
+          ansible.builtin.command:
+            argv:
+              - /usr/local/sbin/validate-infra-lab-nginx
+              - "{{ validation_dir.path }}/infra-lab.conf"
+          changed_when: false
+
+      always:
+        - name: Remove temporary validation directory
+          ansible.builtin.file:
+            path: "{{ validation_dir.path }}"
+            state: absent

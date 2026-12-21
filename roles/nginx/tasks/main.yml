@@ -1,0 +1,101 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/nginx
+
+- name: Install Nginx and validator utilities
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - gawk
+      - coreutils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create website directory
+  ansible.builtin.file:
+    path: "{{ nginx_web_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy website content
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/web/index.html"
+    dest: "{{ nginx_web_root }}/index.html"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install Nginx validation helper
+  ansible.builtin.copy:
+    src: validate-infra-lab-nginx
+    dest: /usr/local/sbin/validate-infra-lab-nginx
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Validate candidate unconditionally before site changes
+  block:
+    - name: Create private candidate workspace
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: infra-lab-preflight-
+      register: nginx_preflight
+
+    - name: Render candidate independently of installed destination
+      ansible.builtin.template:
+        src: infra-lab.conf.j2
+        dest: "{{ nginx_preflight.path }}/candidate.conf"
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Check combined proposed configuration
+      ansible.builtin.command:
+        argv:
+          - /usr/local/sbin/validate-infra-lab-nginx
+          - "{{ nginx_preflight.path }}/candidate.conf"
+      changed_when: false
+  always:
+    - name: Remove candidate workspace
+      ansible.builtin.file:
+        path: "{{ nginx_preflight.path }}"
+        state: absent
+      when: nginx_preflight.path is defined
+
+- name: Deploy Nginx configuration template
+  ansible.builtin.template:
+    src: infra-lab.conf.j2
+    dest: /etc/nginx/sites-available/infra-lab
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    validate: /usr/local/sbin/validate-infra-lab-nginx %s
+
+  notify: Reload Nginx
+
+- name: Enable infrastructure lab site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/infra-lab
+    dest: /etc/nginx/sites-enabled/infra-lab
+    state: link
+    owner: root
+    group: root
+
+  notify: Reload Nginx
+
+- name: Validate installed configuration before any service operation
+  ansible.builtin.command: /usr/sbin/nginx -t
+  changed_when: false
+
+- name: Ensure Nginx is enabled and running
+  ansible.builtin.systemd_service:
+    name: nginx
+    enabled: true
+    state: started
+
+- name: Apply validated configuration changes
+  ansible.builtin.meta: flush_handlers

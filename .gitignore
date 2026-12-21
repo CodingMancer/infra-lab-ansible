@@ -1,0 +1,36 @@
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# Local inventory files
+/inventory.ini
+/roles/nginx/tests/inventory
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Ansible generated files
+*.retry
+.ansible/
+
+# Logs and macOS files
+*.log
+.DS_Store
+# Additional local credential and editor conventions
+/inventory.local*
+/vault-password*
+.vault_pass*
+id_rsa*
+id_ed25519*
+*.swp
+*.swo
+*~

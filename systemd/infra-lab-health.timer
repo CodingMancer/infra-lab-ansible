@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the infrastructure lab health check every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Unit=infra-lab-health.service
+
+[Install]
+WantedBy=timers.target

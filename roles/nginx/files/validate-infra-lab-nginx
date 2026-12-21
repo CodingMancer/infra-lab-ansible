@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+
+# Ansible supplies the proposed configuration file.
+candidate="${1:?Usage: validate-infra-lab-nginx CANDIDATE}"
+
+# Require an existing absolute path.
+if [[ "$candidate" != /* || ! -f "$candidate" ]]; then
+    echo "ERROR: Candidate must be an existing absolute file path" >&2
+    exit 1
+fi
+
+# Create a private temporary workspace.
+umask 077
+workdir="$(mktemp -d /tmp/infra-lab-nginx-XXXXXX)"
+trap 'rm -rf -- "$workdir"' EXIT
+
+mkdir "$workdir/sites-enabled"
+
+# Preserve other enabled sites without copying their contents.
+for site in /etc/nginx/sites-enabled/*; do
+    [[ -e "$site" || -L "$site" ]] || continue
+
+    # Replace only our lab site with the candidate.
+    [[ "${site##*/}" == "infra-lab" ]] && continue
+
+    ln -s -- "$site" "$workdir/sites-enabled/${site##*/}"
+done
+
+ln -s -- "$candidate" "$workdir/sites-enabled/infra-lab"
+
+# Copy the real main configuration, replacing only its
+# enabled-sites include with our temporary directory.
+awk -v replacement="include $workdir/sites-enabled/*;" '
+    /^[[:space:]]*include[[:space:]]+\/etc\/nginx\/sites-enabled\/\*;[[:space:]]*$/ {
+        print replacement
+        found++
+        next
+    }
+    { print }
+    END {
+        if (found != 1) {
+            print "ERROR: Expected one enabled-sites include" > "/dev/stderr"
+            exit 1
+        }
+    }
+' /etc/nginx/nginx.conf > "$workdir/nginx.conf"
+
+# Validate the combined proposed configuration.
+nginx -t -c "$workdir/nginx.conf"

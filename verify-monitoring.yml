@@ -1,0 +1,39 @@
+---
+- name: Observe a new scheduled monitoring execution without service control
+  hosts: lab
+  gather_facts: false
+  tasks:
+    - name: Record timer trigger baseline
+      ansible.builtin.command: busctl --system get-property org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/infra_2dlab_2dhealth_2etimer org.freedesktop.systemd1.Timer LastTriggerUSecMonotonic
+      register: trigger_before
+      changed_when: false
+
+    - name: Observe next trigger and completed successful service within acceptance window
+      ansible.builtin.shell: |
+        set -eu
+        trap 'rc=$?; if [ "$rc" -ne 0 ]; then echo "Scheduled success not yet observed; if retries expire, monitoring acceptance remains UNVERIFIED. Inspect timer/service journals." >&2; fi' EXIT
+        # D-Bus uint64 properties are monotonic microseconds, not formatted durations.
+        parse_usec() {
+          awk 'NF == 2 && $1 == "t" && $2 ~ /^[0-9]+$/ { print $2; valid=1 } END { if (!valid) exit 1 }'
+        }
+        baseline=$(printf '%s\n' "$BASELINE" | parse_usec)
+        trigger_raw=$(busctl --system get-property org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/infra_2dlab_2dhealth_2etimer org.freedesktop.systemd1.Timer LastTriggerUSecMonotonic)
+        trigger=$(printf '%s\n' "$trigger_raw" | parse_usec)
+        start_raw=$(busctl --system get-property org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/infra_2dlab_2dhealth_2eservice org.freedesktop.systemd1.Service ExecMainStartTimestampMonotonic)
+        start=$(printf '%s\n' "$start_raw" | parse_usec)
+        state=$(systemctl show infra-lab-health.service --property=ActiveState --value)
+        result=$(systemctl show infra-lab-health.service --property=Result --value)
+        code=$(systemctl show infra-lab-health.service --property=ExecMainStatus --value)
+        test "$trigger" -gt "$baseline"
+        test "$start" -ge "$trigger"
+        test "$state" = inactive
+        test "$result" = success
+        test "$code" = 0
+      environment:
+        BASELINE: "{{ trigger_before.stdout | trim }}"
+      register: scheduled_acceptance
+      changed_when: false
+      retries: 24
+      delay: 5
+      until: scheduled_acceptance.rc == 0
+      # Failure means no correlated successful completion was observed; inspect journals.

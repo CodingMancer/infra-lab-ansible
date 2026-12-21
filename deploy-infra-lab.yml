@@ -1,0 +1,83 @@
+---
+- name: Deploy infrastructure lab application and monitoring
+  hosts: lab
+  become: true
+
+  vars_files:
+    - lab-vars.yml
+
+  tasks:
+    - name: Install application and health-check dependencies
+      ansible.builtin.apt:
+        name:
+          - python3
+          - curl
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create infrastructure lab application directory
+      ansible.builtin.file:
+        path: "{{ lab_app_directory }}"
+        state: directory
+        owner: "{{ lab_app_user }}"
+        group: "{{ lab_app_group }}"
+        mode: '0755'
+
+    - name: Install Python application
+      ansible.builtin.copy:
+        src: app/app.py
+        dest: "{{ lab_app_directory }}/app.py"
+        owner: "{{ lab_app_user }}"
+        group: "{{ lab_app_group }}"
+        mode: '0644'
+
+      notify: Restart infrastructure lab application
+
+    - name: Install health-check script
+      ansible.builtin.copy:
+        src: app/check-health.sh
+        dest: "{{ lab_app_directory }}/check-health.sh"
+        owner: "{{ lab_app_user }}"
+        group: "{{ lab_app_group }}"
+        mode: '0755'
+
+    - name: Install Python application systemd unit
+      ansible.builtin.template:
+        src: systemd/infra-lab-app.service.j2
+        dest: /etc/systemd/system/infra-lab-app.service
+        owner: root
+        group: root
+        mode: '0644'
+
+      notify:
+        - Reload systemd configuration
+        - Restart infrastructure lab application
+
+    - name: Install health-check systemd unit
+      ansible.builtin.template:
+        src: systemd/infra-lab-health.service.j2
+        dest: /etc/systemd/system/infra-lab-health.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reload systemd configuration
+
+    - name: Apply unit changes before ensuring application startup
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure application is enabled and running
+      ansible.builtin.systemd_service:
+        name: infra-lab-app.service
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload systemd configuration
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Restart infrastructure lab application
+      ansible.builtin.systemd_service:
+        name: infra-lab-app.service
+        state: restarted

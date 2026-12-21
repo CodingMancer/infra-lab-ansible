@@ -1,0 +1,31 @@
+---
+- name: Verify Ubuntu infrastructure lab
+  hosts: lab
+  gather_facts: false
+  vars_files:
+    - lab-vars.yml
+
+  tasks:
+    - name: Check infrastructure health
+      ansible.builtin.command:
+        cmd: "{{ lab_app_directory }}/check-health.sh"
+      register: health
+      changed_when: false
+
+    - name: Display health-check results
+      ansible.builtin.debug:
+        var: health.stdout_lines
+
+    - name: Verify health-check timer is active
+      ansible.builtin.command:
+        cmd: systemctl is-active infra-lab-health.timer
+      changed_when: false
+
+    - name: Verify timer is enabled for boot
+      ansible.builtin.command: systemctl is-enabled infra-lab-health.timer
+      register: timer_enabled
+      changed_when: false
+      failed_when: timer_enabled.rc != 0 or timer_enabled.stdout | trim != 'enabled'
+
+    - name: Verify website and API response
+      ansible.builtin.import_tasks: tasks-readiness.yml

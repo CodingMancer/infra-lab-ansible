@@ -1,0 +1,5 @@
+---
+# Override via inventory/group_vars or --extra-vars; account must already exist.
+lab_app_user: "{{ ansible_user }}"
+lab_app_group: "{{ lab_app_user }}"
+lab_app_directory: "/home/{{ lab_app_user }}/infra-lab-app"

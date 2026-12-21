@@ -1,0 +1,4 @@
+---
+# Compatibility entry point; use site.yml for the entire lab.
+- name: Manage Nginx through the shared role
+  ansible.builtin.import_playbook: configure-nginx.yml
