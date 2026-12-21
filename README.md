@@ -185,3 +185,5 @@ of available files/history, not proof of every snippet's external provenance.
 Installed dependencies in the ignored virtual environment, Python, Ansible, Nginx,
 and systemd retain their respective licenses; this repository does not relicense
 them. Any externally sourced material added later needs its own provenance review.
+
+<img width="1199" height="1312" alt="Infra Lab Architecture" src="https://github.com/user-attachments/assets/c25d8f9a-5c8e-4e20-8fc2-9609982f34d4" />
